@@ -75,7 +75,7 @@ const vnd = n => (n || 0).toLocaleString("vi-VN") + "₫";
 const logoEl = $("#lg");
 if (logoEl) logoEl.src = IMG.logo;
 
-let cat = "Tất cả", cart = {}, sort = "";
+let cat = "Tất cả", cart = {}, sort = "", query = ""; // query: từ khóa đã nhấn Enter
 try { cart = JSON.parse(localStorage.getItem("v0cart") || "{}") } catch(e) {}
 
 const save = () => { try { localStorage.setItem("v0cart", JSON.stringify(cart)) } catch(e) {} };
@@ -131,57 +131,64 @@ function chips() {
   });
 }
 
+const searchProducts = k => P.filter(p => (p.n + " " + p.b + " " + p.cat).toLowerCase().includes(k));
+
 function list() {
   const grid = $("#g");
   if (!grid) return;
 
-  const k = $("#q") ? $("#q").value.trim().toLowerCase() : "";
-  let a = P.filter(p => (cat == "Tất cả" || p.cat == cat) && (p.n + " " + p.b + " " + p.cat).toLowerCase().includes(k));
+  let a = searchProducts(query).filter(p => cat == "Tất cả" || p.cat == cat);
 
   if (sort) a.sort((x, y) => sort == "a" ? x.p - y.p : y.p - x.p);
 
-  grid.innerHTML = a.length ? a.map(p => {
-    const discount = p.o ? Math.round((1 - p.p / p.o) * 100) : 0;
-    const teaserSpecs = p.s ? p.s.slice(0, 2) : [];
-
-    return `
-      <article class="card">
-        <button class="im" data-v="${p.id}" aria-label="Xem chi tiết ${p.n}">
-          ${discount > 0 ? `<span class="sale-badge">-${discount}%</span>` : ""}
-          <span class="cat-badge">${p.cat}</span>
-          <img src="${IMG[p.i]}" alt="${p.n}" loading="lazy" onerror="this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
-        </button>
-        <div class="bd">
-          <div class="brand-meta">
-            <span class="brand-name-tag">${p.b}</span>
-            <span style="color:var(--accent-success);font-size:11px;font-weight:700">● Còn hàng</span>
-          </div>
-          <button class="view" data-v="${p.id}" title="${p.n}">${p.n}</button>
-          
-          <ul class="specs-teaser">
-            ${teaserSpecs.map(s => `<li>${s}</li>`).join("")}
-          </ul>
-
-          <div class="price-block">
-            <div class="price">${vnd(p.p)}</div>
-            ${p.o ? `<div class="old">${vnd(p.o)}</div>` : ""}
-          </div>
-          <button class="add" data-a="${p.id}">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-            <span>Thêm vào giỏ</span>
-          </button>
-        </div>
-      </article>
-    `;
-  }).join("") : `
+  grid.innerHTML = a.length ? a.map(cardHTML).join("") : `
     <div class="empty-state">
       <h3>Không tìm thấy sản phẩm phù hợp</h3>
       <p>Thử tìm với từ khóa khác (ví dụ: RTX, i9, RAM) hoặc bấm chọn danh mục “Tất cả”.</p>
     </div>
   `;
 
-  document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => detail(+b.dataset.v));
-  document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => add(+b.dataset.a));
+  bindCards(grid);
+}
+
+function cardHTML(p) {
+  const discount = p.o ? Math.round((1 - p.p / p.o) * 100) : 0;
+  const teaserSpecs = p.s ? p.s.slice(0, 2) : [];
+
+  return `
+    <article class="card">
+      <button class="im" data-v="${p.id}" aria-label="Xem chi tiết ${p.n}">
+        ${discount > 0 ? `<span class="sale-badge">-${discount}%</span>` : ""}
+        <span class="cat-badge">${p.cat}</span>
+        <img src="${IMG[p.i]}" alt="${p.n}" loading="lazy" onerror="this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
+      </button>
+      <div class="bd">
+        <div class="brand-meta">
+          <span class="brand-name-tag">${p.b}</span>
+          <span style="color:var(--accent-success);font-size:11px;font-weight:700">● Còn hàng</span>
+        </div>
+        <button class="view" data-v="${p.id}" title="${p.n}">${p.n}</button>
+        
+        <ul class="specs-teaser">
+          ${teaserSpecs.map(s => `<li>${s}</li>`).join("")}
+        </ul>
+
+        <div class="price-block">
+          <div class="price">${vnd(p.p)}</div>
+          ${p.o ? `<div class="old">${vnd(p.o)}</div>` : ""}
+        </div>
+        <button class="add" data-a="${p.id}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+          <span>Thêm vào giỏ</span>
+        </button>
+      </div>
+    </article>
+  `;
+}
+
+function bindCards(root) {
+  root.querySelectorAll("[data-v]").forEach(b => b.onclick = () => showProduct(+b.dataset.v));
+  root.querySelectorAll("[data-a]").forEach(b => b.onclick = () => add(+b.dataset.a));
 }
 
 function toast(t, ms = 2000) {
@@ -204,63 +211,130 @@ function add(id, n = 1) {
 function badge() {
   const cc = $("#cc");
   if (cc) cc.textContent = Object.values(cart).reduce((a, b) => a + b, 0);
+  const mc = $("#mc");
+  if (mc && !mc.hidden) renderMini(); // giỏ thay đổi khi bảng xem nhanh đang mở
 }
 
 /* ==========================================================================
-   5. POPUP XEM CHI TIẾT SẢN PHẨM (MODAL DIALOG)
+   5. TRANG CHI TIẾT SẢN PHẨM
    ========================================================================== */
-function detail(id) {
+const HOME_TITLE = document.title;
+let shopY = 0; // vị trí cuộn ở trang chủ, để quay lại đúng chỗ đang xem
+
+/* Chỉ hiện một khu vực nội dung: shop | product | cartpage | auth | acct */
+function setView(id) {
+  if (id !== "shop" && !$("#shop").hidden) shopY = window.scrollY;
+  ["shop", "product", "cartpage", "auth", "acct"].forEach(v => { $("#" + v).hidden = v !== id; });
+  if (id !== "auth") backToCart = false;
+  hideSuggest();
+  if (id !== "product") document.title = HOME_TITLE;
+}
+
+/* Quay lại danh sách, giữ nguyên bộ lọc và vị trí cuộn */
+function backToList() {
+  const y = shopY;
+  showShop();
+  window.scrollTo({ top: y, behavior: "instant" });
+}
+
+/* Về trang chủ và cuộn tới danh mục */
+function goCatalog(c) {
+  if (c) { cat = c; query = ""; $("#q").value = ""; chips(); list(); }
+  showShop();
+  $("#cats").scrollIntoView();
+}
+
+function showProduct(id) {
   const p = P.find(x => x.id == id);
-  if (!p) return;
-  const o = $("#ov");
+  if (!p) { showShop(); return; }
+
+  setView("product");
+  setURL("#san-pham/" + p.id);
+  $("#ov").classList.remove("on");
+  document.title = `${p.n} – V0 PC Store`;
+
   const discount = p.o ? Math.round((1 - p.p / p.o) * 100) : 0;
   const savedPrice = p.o ? p.o - p.p : 0;
+  // Gợi ý: ưu tiên cùng danh mục, sau đó là các sản phẩm kế tiếp
+  const rest = [...P.slice(P.indexOf(p) + 1), ...P.slice(0, P.indexOf(p))];
+  const related = rest.sort((x, y) => (y.cat == p.cat) - (x.cat == p.cat)).slice(0, 4);
+  // Dùng lại 4 cam kết đang có ở trang chủ
+  const perks = [...document.querySelectorAll("#shop .trust-item")].map(e => e.outerHTML).join("");
 
-  o.innerHTML = `
-    <div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-img-col">
-        <img src="${IMG[p.i]}" alt="${p.n}" onerror="this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
+  const el = $("#product");
+  el.innerHTML = `
+    <nav class="pd-crumb" aria-label="Đường dẫn">
+      <button id="pd-home">Trang chủ</button><span>/</span>
+      <button id="pd-cat">${p.cat}</button><span>/</span>
+      <b>${p.n}</b>
+    </nav>
+    <button class="btn-secondary pd-back" id="pd-back">← Quay lại danh sách</button>
+
+    <div class="pd-main">
+      <div class="modal-img-col pd-gallery">
+        ${discount > 0 ? `<span class="sale-badge">-${discount}%</span>` : ""}
+        <img src="${IMG[p.i]}" alt="${p.n}" onerror="this.onerror=null;this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
       </div>
-      <div class="modal-content-col">
-        <div class="modal-top">
-          <div class="brand-meta">
-            <span class="brand-name-tag">${p.cat} · ${p.b}</span>
-          </div>
-          <button class="close-btn" id="xx" aria-label="Đóng popup">×</button>
+
+      <div class="pd-info">
+        <div class="brand-meta">
+          <span class="brand-name-tag">${p.cat} · ${p.b}</span>
+          <span style="color:var(--accent-success);font-weight:700">● Còn hàng</span>
+        </div>
+        <h1 class="pd-title">${p.n}</h1>
+
+        <div class="pd-price">
+          <div class="price">${vnd(p.p)}</div>
+          ${p.o ? `<span class="old">${vnd(p.o)}</span>` : ""}
+          ${discount > 0 ? `<span class="sale-badge">Tiết kiệm ${vnd(savedPrice)} (-${discount}%)</span>` : ""}
         </div>
 
-        <h2 style="font-size:20px;line-height:1.3;font-weight:800;color:var(--text-main);">${p.n}</h2>
-
-        <div style="display:flex;align-items:baseline;gap:10px;padding:6px 0;">
-          <div class="price" style="font-size:24px;">${vnd(p.p)}</div>
-          ${p.o ? `<span class="old" style="font-size:15px">${vnd(p.o)}</span>` : ""}
-          ${discount > 0 ? `<span class="sale-badge" style="position:static">Tiết kiệm ${vnd(savedPrice)} (-${discount}%)</span>` : ""}
+        <div class="pd-qty">
+          <span>Số lượng</span>
+          <button class="qty-btn" id="pd-minus" aria-label="Giảm số lượng">−</button>
+          <output id="pd-n" aria-live="polite">1</output>
+          <button class="qty-btn" id="pd-plus" aria-label="Tăng số lượng">+</button>
         </div>
 
-        <div style="font-size:13px;color:var(--text-dim);font-weight:600">THÔNG SỐ KỸ THUẬT NỔI BẬT:</div>
-        <ul class="modal-specs-list">
-          ${p.s.map(s => `
-            <li>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              <span>${s}</span>
-            </li>
-          `).join("")}
-        </ul>
+        <div class="pd-actions">
+          <button class="btn-secondary" id="pd-add">Thêm vào giỏ hàng</button>
+          <button class="btn-primary" id="pd-buy">Mua ngay</button>
+        </div>
 
-        <div class="modal-actions">
-          <button class="add" id="ad">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-            <span>Thêm vào giỏ hàng ngay</span>
-          </button>
+        <div class="pd-specs">
+          <h2>Thông số kỹ thuật</h2>
+          <ul class="modal-specs-list">
+            ${p.s.map(s => `
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <span>${s}</span>
+              </li>
+            `).join("")}
+          </ul>
         </div>
       </div>
     </div>
+
+    <div class="pd-section pd-perks">${perks}</div>
+
+    <div class="pd-section">
+      <h2 class="section-title">Sản phẩm khác</h2>
+      <div class="products-grid">${related.map(cardHTML).join("")}</div>
+    </div>
   `;
 
-  o.classList.add("on");
-  $("#xx").onclick = () => o.classList.remove("on");
-  $("#ad").onclick = () => { add(id); o.classList.remove("on"); };
-  $("#xx").focus();
+  let qty = 1;
+  const setQty = n => { qty = Math.max(1, n); $("#pd-n").textContent = qty; };
+  $("#pd-minus").onclick = () => setQty(qty - 1);
+  $("#pd-plus").onclick = () => setQty(qty + 1);
+  $("#pd-add").onclick = () => add(p.id, qty);
+  $("#pd-buy").onclick = () => { add(p.id, qty); openCart(); };
+  $("#pd-home").onclick = showShop;
+  $("#pd-cat").onclick = () => goCatalog(p.cat);
+  $("#pd-back").onclick = backToList;
+  bindCards(el.querySelector(".products-grid"));
+
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 $("#ov").onclick = e => { if (e.target.id == "ov") e.target.classList.remove("on"); };
@@ -362,21 +436,19 @@ $("#ub").onclick = () => {
 };
 
 function showShop() {
-  $("#shop").hidden = false;
-  $("#auth").hidden = true;
-  $("#acct").hidden = true;
+  clearPageURL();
+  setView("shop");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+let backToCart = false; // true khi khách đăng nhập giữa lúc đặt hàng
+
 function afterAuth() {
+  const resume = backToCart && Object.values(cart).some(q => q > 0);
   hdr();
-  showShop();
-  if (Object.values(cart).some(q => q > 0)) {
-    drawer();
-    $("#dr").classList.add("on");
-  } else {
-    toast("Đăng nhập thành công!");
-  }
+  if (resume) openCart(true);
+  else showShop();
+  toast("Đăng nhập thành công!");
 }
 
 function needLogin() {
@@ -393,18 +465,16 @@ function needLogin() {
   `;
   o.classList.add("on");
 
-  const go = m => { o.classList.remove("on"); $("#dr").classList.remove("on"); showAuth(m); };
+  const go = m => { o.classList.remove("on"); showAuth(m); backToCart = true; };
   $("#n1").onclick = () => go("login");
   $("#n2").onclick = () => go("reg");
 }
 
 function showAuth(mode) {
+  clearPageURL();
   $("#ov").classList.remove("on");
-  $("#dr").classList.remove("on");
-  $("#shop").hidden = true;
-  $("#acct").hidden = true;
+  setView("auth");
   const a = $("#auth");
-  a.hidden = false;
   window.scrollTo({ top: 0, behavior: "smooth" });
 
   const reg = mode == "reg";
@@ -467,72 +537,121 @@ function showAuth(mode) {
 const normPhone = s => String(s).replace(/\s/g, "").replace(/^\+84/, "0");
 const fld = (id, l, ty, ac, val = "") => `<label class="fl">${l}<input id="${id}" type="${ty}" autocomplete="${ac}" value="${esc(val)}"></label>`;
 
+/* Mỗi mục của trang tài khoản có địa chỉ riêng: tải lại trang và nút Back vẫn đúng */
+const ACCT_TABS = [
+  { id: "info", hash: "#tai-khoan", label: "Thông tin cá nhân", desc: "Cập nhật thông tin liên hệ và địa chỉ nhận hàng của bạn." },
+  { id: "pw", hash: "#tai-khoan/mat-khau", label: "Đổi mật khẩu", desc: "Mật khẩu mới cần tối thiểu 6 ký tự." },
+  { id: "hist", hash: "#tai-khoan/don-hang", label: "Lịch sử mua hàng", desc: "Theo dõi trạng thái các đơn hàng bạn đã đặt." }
+];
+
+function setURL(hash) {
+  if (location.hash === hash) return;
+  try { history.pushState(null, "", location.pathname + location.search + hash); } catch(e) {}
+}
+
+function clearPageURL() {
+  if (/^#(tai-khoan|san-pham|gio-hang)/.test(location.hash)) setURL("");
+}
+
 function showAcct(tab = "info") {
   const u = AU.cur();
   if (!u) { showAuth("login"); return; }
+  const cur = ACCT_TABS.find(t => t.id == tab) || ACCT_TABS[0];
+  tab = cur.id;
+  setURL(cur.hash);
   $("#ov").classList.remove("on");
-  $("#dr").classList.remove("on");
-  $("#shop").hidden = true;
-  $("#auth").hidden = true;
+  setView("acct");
   const a = $("#acct");
-  a.hidden = false;
   window.scrollTo({ top: 0, behavior: "smooth" });
 
-  const tabs = [["info", "Thông tin cá nhân"], ["pw", "Đổi mật khẩu"], ["hist", "Lịch sử mua hàng"]];
   let body = "";
   if (tab == "info") {
     body = `
       <form id="pf" novalidate>
-        ${fld("an", "Họ và tên", "text", "name", u.name)}
-        ${fld("ae", "Email", "email", "email", u.email)}
-        ${fld("ap", "Số điện thoại", "tel", "tel", u.phone)}
-        ${fld("aa", "Địa chỉ giao hàng mặc định", "text", "street-address", u.addr || "")}
+        <div class="acct-grid">
+          ${fld("an", "Họ và tên", "text", "name", u.name)}
+          ${fld("ap", "Số điện thoại", "tel", "tel", u.phone)}
+          <div class="full">${fld("ae", "Email", "email", "email", u.email)}</div>
+          <div class="full">${fld("aa", "Địa chỉ giao hàng mặc định", "text", "street-address", u.addr || "")}</div>
+        </div>
         <div class="err" id="er" role="alert"></div>
-        <button class="btn-primary" style="width:100%;justify-content:center">Lưu thông tin</button>
+        <div class="acct-actions">
+          <button type="reset" class="btn-secondary">Hoàn tác</button>
+          <button class="btn-primary">Lưu thông tin</button>
+        </div>
       </form>`;
   } else if (tab == "pw") {
     body = `
-      <form id="pwf" novalidate>
+      <form id="pwf" class="acct-narrow" novalidate>
         ${fld("pw0", "Mật khẩu hiện tại", "password", "current-password")}
         ${fld("pw1", "Mật khẩu mới", "password", "new-password")}
         ${fld("pw2", "Xác nhận mật khẩu mới", "password", "new-password")}
         <div class="err" id="er" role="alert"></div>
-        <button class="btn-primary" style="width:100%;justify-content:center">Cập nhật mật khẩu</button>
+        <div class="acct-actions">
+          <button class="btn-primary">Cập nhật mật khẩu</button>
+        </div>
       </form>`;
   } else {
     const L = api.mine(u);
     body = L.length ? `
-      <p style="font-size:14px;color:var(--text-muted);margin-bottom:12px">Bạn có <b>${L.length}</b> đơn hàng đã thực hiện.</p>
-      ${L.map(x => ordHTML(x)).join("")}
+      <p style="font-size:14px;color:var(--text-muted)">Bạn có <b>${L.length}</b> đơn hàng đã thực hiện.</p>
+      <div>${L.map(x => ordHTML(x)).join("")}</div>
     ` : `<div class="empty-state" style="padding:30px 10px"><p>Bạn chưa có đơn hàng nào tại V0 PC Store.</p></div>`;
   }
 
+  const initial = (u.name.trim().split(/\s+/).pop() || "?").charAt(0).toUpperCase();
+
   a.innerHTML = `
-    <div class="acard" style="max-width:680px;margin:auto">
-      <h1>Trung tâm tài khoản</h1>
-      <p style="color:var(--text-muted);font-size:14px">Xin chào, <b>${esc(u.name)}</b> (${esc(u.email)})</p>
-      <div class="tabs">${tabs.map(t => `<button class="chip" aria-pressed="${t[0] == tab}" data-t="${t[0]}">${t[1]}</button>`).join("")}</div>
-      ${body}
-      <div style="display:flex;gap:10px;margin-top:16px;border-top:1px solid var(--border-subtle);padding-top:16px">
-        <button class="btn-secondary" id="ab" style="flex:1;justify-content:center">Quay lại mua sắm</button>
-        <button class="btn-secondary" id="al" style="flex:1;justify-content:center;color:var(--accent-sale)">Đăng xuất</button>
+    <div class="acct-head">
+      <span class="sub-heading">TÀI KHOẢN CỦA TÔI</span>
+      <h1 class="section-title">Trung tâm tài khoản</h1>
+    </div>
+    <div class="acct-layout">
+      <aside class="acct-side">
+        <div class="acct-user">
+          <div class="acct-avatar" aria-hidden="true">${esc(initial)}</div>
+          <div class="acct-who">
+            <b>${esc(u.name)}</b>
+            <small>${esc(u.email)}</small>
+          </div>
+        </div>
+        <nav class="acct-nav" aria-label="Mục tài khoản">
+          ${ACCT_TABS.map(t => `<button class="chip" aria-pressed="${t.id == tab}" data-t="${t.id}">${t.label}</button>`).join("")}
+        </nav>
+        <div class="acct-side-foot">
+          <button class="btn-secondary" id="ab">Quay lại mua sắm</button>
+          <button class="btn-secondary" id="al" style="color:var(--accent-sale)">Đăng xuất</button>
+        </div>
+      </aside>
+      <div class="acard acct-main">
+        <div>
+          <h2>${cur.label}</h2>
+          <p>${cur.desc}</p>
+        </div>
+        ${body}
       </div>
     </div>`;
 
   a.querySelectorAll("[data-t]").forEach(b => b.onclick = () => showAcct(b.dataset.t));
   $("#ab").onclick = showShop;
-  $("#al").onclick = () => { AU.setCur(null); hdr(); showShop(); toast("Đã đăng xuất tài khoản"); };
+  $("#al").onclick = () => { AU.setCur(null); resetCheckout(); hdr(); showShop(); toast("Đã đăng xuất tài khoản"); };
 
   const e = m => { $("#er").textContent = m; }, v = i => $("#" + i).value.trim();
 
   if (tab == "info") {
+    $("#pf").onreset = () => e("");
     $("#pf").onsubmit = ev => {
       ev.preventDefault();
       const n = v("an"), em = v("ae").toLowerCase(), ph = normPhone(v("ap")), ad = v("aa");
       if (!n || !em || !ph) return e("Họ tên, email và số điện thoại không được để trống.");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return e("Địa chỉ Email chưa đúng định dạng.");
+      if (!/^(0|\+84)\d{9}$/.test(ph)) return e("Số điện thoại cần đủ 10 số (bắt đầu bằng 0 hoặc +84).");
       const us = AU.users(), me = us.find(x => x.id == u.id);
+      if (us.some(x => x.id != u.id && x.email == em)) return e("Email này đã được tài khoản khác sử dụng.");
+      if (us.some(x => x.id != u.id && x.phone == ph)) return e("Số điện thoại này đã được tài khoản khác đăng ký.");
       Object.assign(me, { name: n, email: em, phone: ph, addr: ad });
       AU.saveU(us);
+      resetCheckout();
       hdr();
       showAcct("info");
       toast("Đã lưu cập nhật thông tin cá nhân");
@@ -553,6 +672,27 @@ function showAcct(tab = "info") {
     };
   }
 }
+
+/* Xóa thông tin người nhận đang nhớ trong giỏ, để lần mở sau lấy dữ liệu tài khoản mới nhất */
+function resetCheckout() {
+  draft = {};
+  $("#cartpage").innerHTML = "";
+}
+
+/* Đồng bộ giao diện theo địa chỉ trang (tải lại, nút Back/Forward) */
+function route() {
+  const prod = location.hash.match(/^#san-pham\/(\d+)$/);
+  if (prod) { showProduct(+prod[1]); return; }
+  if (location.hash === "#gio-hang") { openCart(); return; }
+  const t = ACCT_TABS.find(x => x.hash === location.hash);
+  if (t) { showAcct(t.id); return; }
+  if ($("#shop").hidden) backToList();
+}
+window.addEventListener("hashchange", route);
+history.scrollRestoration = "manual";
+document.querySelectorAll('a[href="#cats"]').forEach(l => l.addEventListener("click", e => {
+  if ($("#shop").hidden) { e.preventDefault(); goCatalog(); }
+}));
 
 /* ==========================================================================
    7B. MÃ KHUYẾN MÃI (PROMO VOUCHERS)
@@ -589,8 +729,8 @@ function applyPromo(raw) {
   const has = Object.values(cart).some(q => q > 0), r = promoCalc(pr);
   setPromo(c);
   $("#ov").classList.remove("on");
-  drawer();
-  $("#dr").classList.add("on");
+  if ($("#cartpage").hidden) openCart();
+  else renderCart();
   if (!has) toast(`Đã lưu mã ${c}. Hãy chọn thêm linh kiện để được giảm giá.`);
   else if (r.ok) toast(`Đã áp dụng mã ${c}: Giảm ${vnd(r.disc)}`);
   else toast(`Đã chọn mã ${c}: ${r.why}`, 3500);
@@ -678,9 +818,9 @@ function askSaveAddr(addr, oldAddr, done) {
 }
 
 /* ==========================================================================
-   8. GIỎ HÀNG THƯỜNG TRỰC & THANH TOÁN (DRAWER)
+   8. TRANG GIỎ HÀNG & THANH TOÁN
    ========================================================================== */
-function drawer(msg, code) {
+function renderCart(msg, code) {
   const dv = id => { const e = $("#" + id); return e ? e.value : null; };
   if (dv("nm") !== null) draft = { nm: dv("nm"), ph: dv("ph"), ad: dv("ad2") };
 
@@ -692,19 +832,19 @@ function drawer(msg, code) {
   const disc = pres && pres.ok ? pres.disc : 0;
   const t = sub - disc;
 
-  const drEl = $("#dr");
-  if (!drEl) return;
+  const page = $("#cartpage");
+  const count = ids.reduce((a, b) => a + cart[b], 0);
 
-  drEl.innerHTML = `
-    <div class="drawer-header">
-      <div class="drawer-title">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-        <span>Giỏ Hàng (${ids.reduce((a, b) => a + cart[b], 0)})</span>
-      </div>
-      <button class="close-btn" id="dx">×</button>
+  page.innerHTML = `
+    <nav class="pd-crumb" aria-label="Đường dẫn">
+      <button id="ct-home">Trang chủ</button><span>/</span><b>Giỏ hàng</b>
+    </nav>
+    <div class="cart-head">
+      <h1 class="section-title">Giỏ Hàng (${count})</h1>
+      <button class="btn-secondary" id="dx">← Tiếp tục mua sắm</button>
     </div>
   ` + (msg ? `
-    <div class="items-list" style="justify-content:center;text-align:center;padding:40px 10px;">
+    <div class="cart-panel cart-message">
       <div style="width:60px;height:60px;background:var(--accent-success-bg);color:var(--accent-success);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
       </div>
@@ -713,88 +853,102 @@ function drawer(msg, code) {
       ${code ? `<button class="btn-primary" id="gt" style="margin-top:20px;justify-content:center;width:100%">Xem lộ trình đơn hàng</button>` : ""}
     </div>
   ` : ids.length ? `
-    <div class="items-list">
-      ${ids.map(k => {
-        const p = P.find(x => x.id == k);
-        return `
-          <div class="cart-item">
-            <img src="${IMG[p.i]}" alt="${p.n}" onerror="this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
-            <div class="item-details">
-              <h4>${p.n}</h4>
-              <div class="item-price">${vnd(p.p)}</div>
-              <div class="quantity-controls">
-                <button class="qty-btn" data-m="${k}" aria-label="Giảm số lượng">−</button>
-                <span style="font-weight:700;font-size:13.5px;min-width:20px;text-align:center">${cart[k]}</span>
-                <button class="qty-btn" data-p="${k}" aria-label="Tăng số lượng">+</button>
-              </div>
-            </div>
-            <button class="remove-btn" data-r="${k}" title="Xóa món này">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-            </button>
+    <div class="cart-layout">
+      <div class="cart-main">
+        <div class="cart-panel">
+          <h2>Sản phẩm đã chọn</h2>
+          <div class="items-list">
+            ${ids.map(k => {
+              const p = P.find(x => x.id == k);
+              return `
+                <div class="cart-item">
+                  <img src="${IMG[p.i]}" alt="${p.n}" onerror="this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
+                  <div class="item-details">
+                    <h4>${p.n}</h4>
+                    <div class="item-price">${vnd(p.p)}</div>
+                    <div class="quantity-controls">
+                      <button class="qty-btn" data-m="${k}" aria-label="Giảm số lượng">−</button>
+                      <span style="font-weight:700;font-size:13.5px;min-width:20px;text-align:center">${cart[k]}</span>
+                      <button class="qty-btn" data-p="${k}" aria-label="Tăng số lượng">+</button>
+                    </div>
+                  </div>
+                  <button class="remove-btn" data-r="${k}" title="Xóa món này">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                  </button>
+                </div>
+              `;
+            }).join("")}
           </div>
-        `;
-      }).join("")}
-    </div>
-
-    <!-- Voucher Box -->
-    <div class="promo-box">
-      ${pr ? `
-        <div class="applied-promo-badge">
-          <span><b>${pr.code}</b> (-${pr.pct}%, tối đa ${vnd(pr.max)})</span>
-          <button style="color:var(--accent-sale);font-weight:700;font-size:12.5px" id="pr">Gỡ bỏ</button>
         </div>
-        ${pres.ok ? "" : `<div style="color:var(--accent-sale);font-size:12px;margin-top:6px">${pres.why}</div>`}
-      ` : `
-        <div class="promo-input-row">
-          <input id="pc" placeholder="Nhập mã voucher" autocomplete="off">
-          <button id="pa">Áp dụng</button>
+
+        <!-- Thông tin người nhận -->
+        <div class="cart-panel" id="cart-info">
+          <h2>Thông tin người nhận</h2>
+          <div class="checkout-form">
+            <input id="nm" placeholder="Họ và tên người nhận *" value="${esc(draft.nm || ((AU.cur() || {}).name || ""))}">
+            <input id="ph" type="tel" placeholder="Số điện thoại nhận hàng *" value="${esc(draft.ph || ((AU.cur() || {}).phone || ""))}">
+            <input id="ad2" placeholder="Địa chỉ giao hàng chi tiết *" value="${esc(draft.ad || ((AU.cur() || {}).addr || ""))}">
+          </div>
         </div>
-      `}
-      <button id="pl" style="margin-top:8px;font-size:12.5px;color:var(--brand-primary);font-weight:600">Xem danh sách mã voucher có sẵn</button>
-    </div>
 
-    <!-- Tóm tắt chi phí -->
-    <div class="summary-row">
-      <span>Tạm tính</span>
-      <span>${vnd(sub)}</span>
-    </div>
-    ${disc ? `
-      <div class="summary-row discount">
-        <span>Voucher giảm giá (${pr.code})</span>
-        <span>-${vnd(disc)}</span>
+        <div class="cart-panel">
+          <!-- Phương thức thanh toán -->
+          <div class="pay-section">
+            <div class="pay-title">Phương thức thanh toán</div>
+            <div class="pay-list" role="radiogroup" aria-label="Phương thức thanh toán">
+              ${PAY.map(m => `
+                <label class="pay-opt${m.id == payMethod ? " on" : ""}">
+                  <input type="radio" name="pay" value="${m.id}"${m.id == payMethod ? " checked" : ""}>
+                  <span class="pay-ico">${m.ico}</span>
+                  <span class="pay-info"><b>${m.name}</b><small>${m.desc}</small></span>
+                </label>`).join("")}
+            </div>
+            <div class="pay-note${payMethod == "card" ? " warn" : ""}" id="pn">${payNoteHTML(payMethod)}</div>
+          </div>
+        </div>
       </div>
-    ` : ""}
-    <div class="total-row">
-      <span>Tổng thanh toán</span>
-      <span class="total-amount">${vnd(t)}</span>
-    </div>
 
-    <!-- Thông tin người nhận -->
-    <div class="checkout-form">
-      <input id="nm" placeholder="Họ và tên người nhận *" value="${esc(draft.nm ?? ((AU.cur() || {}).name || ""))}">
-      <input id="ph" type="tel" placeholder="Số điện thoại nhận hàng *" value="${esc(draft.ph ?? ((AU.cur() || {}).phone || ""))}">
-      <input id="ad2" placeholder="Địa chỉ giao hàng chi tiết *" value="${esc(draft.ad ?? ((AU.cur() || {}).addr || ""))}">
-    </div>
+      <aside class="cart-panel cart-side">
+        <h2>Tóm tắt đơn hàng</h2>
+        <!-- Voucher Box -->
+        <div class="promo-box">
+          ${pr ? `
+            <div class="applied-promo-badge">
+              <span><b>${pr.code}</b> (-${pr.pct}%, tối đa ${vnd(pr.max)})</span>
+              <button style="color:var(--accent-sale);font-weight:700;font-size:12.5px" id="pr">Gỡ bỏ</button>
+            </div>
+            ${pres.ok ? "" : `<div style="color:var(--accent-sale);font-size:12px;margin-top:6px">${pres.why}</div>`}
+          ` : `
+            <div class="promo-input-row">
+              <input id="pc" placeholder="Nhập mã voucher" autocomplete="off">
+              <button id="pa">Áp dụng</button>
+            </div>
+          `}
+          <button id="pl" style="margin-top:8px;font-size:12.5px;color:var(--brand-primary);font-weight:600">Xem danh sách mã voucher có sẵn</button>
+        </div>
 
-    <!-- Phương thức thanh toán -->
-    <div class="pay-section">
-      <div class="pay-title">Phương thức thanh toán</div>
-      <div class="pay-list" role="radiogroup" aria-label="Phương thức thanh toán">
-        ${PAY.map(m => `
-          <label class="pay-opt${m.id == payMethod ? " on" : ""}">
-            <input type="radio" name="pay" value="${m.id}"${m.id == payMethod ? " checked" : ""}>
-            <span class="pay-ico">${m.ico}</span>
-            <span class="pay-info"><b>${m.name}</b><small>${m.desc}</small></span>
-          </label>`).join("")}
-      </div>
-      <div class="pay-note${payMethod == "card" ? " warn" : ""}" id="pn">${payNoteHTML(payMethod)}</div>
-    </div>
-    <div class="checkout-form">
-      <button class="btn-checkout" id="ck">Xác Nhận Đặt Hàng Ngay</button>
+        <!-- Tóm tắt chi phí -->
+        <div class="summary-row">
+          <span>Tạm tính</span>
+          <span>${vnd(sub)}</span>
+        </div>
+        ${disc ? `
+          <div class="summary-row discount">
+            <span>Voucher giảm giá (${pr.code})</span>
+            <span>-${vnd(disc)}</span>
+          </div>
+        ` : ""}
+        <div class="total-row">
+          <span>Tổng thanh toán</span>
+          <span class="total-amount">${vnd(t)}</span>
+        </div>
+
+        <button class="btn-checkout" id="ck">Xác Nhận Đặt Hàng Ngay</button>
+      </aside>
     </div>
   ` : `
-    <div class="items-list" style="justify-content:center;text-align:center;padding:50px 10px;">
-      <div style="color:var(--text-dim);margin-bottom:12px;">
+    <div class="cart-panel cart-message">
+      <div style="color:var(--text-dim);margin-bottom:12px;display:flex;justify-content:center">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
       </div>
       <h4 style="font-size:16px;font-weight:700;margin-bottom:4px">Giỏ hàng đang trống</h4>
@@ -802,20 +956,21 @@ function drawer(msg, code) {
     </div>
   `);
 
-  $("#dx").onclick = () => $("#dr").classList.remove("on");
+  $("#ct-home").onclick = showShop;
+  $("#dx").onclick = () => goCatalog();
 
-  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+  page.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
     cart[b.dataset.m]--;
     if (cart[b.dataset.m] <= 0) delete cart[b.dataset.m];
-    save(); badge(); drawer();
+    save(); badge(); renderCart();
   });
-  document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
+  page.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
     cart[b.dataset.p]++;
-    save(); badge(); drawer();
+    save(); badge(); renderCart();
   });
-  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
+  page.querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
     delete cart[b.dataset.r];
-    save(); badge(); drawer();
+    save(); badge(); renderCart();
   });
 
   const pa = $("#pa");
@@ -824,12 +979,12 @@ function drawer(msg, code) {
     $("#pc").onkeydown = e => { if (e.key == "Enter") { e.preventDefault(); applyPromo($("#pc").value); } };
   }
   const prm = $("#pr");
-  if (prm) prm.onclick = () => { setPromo(""); drawer(); };
+  if (prm) prm.onclick = () => { setPromo(""); renderCart(); };
   const pl = $("#pl");
   if (pl) pl.onclick = promoList;
 
   const gt = $("#gt");
-  if (gt) gt.onclick = () => { $("#dr").classList.remove("on"); track(code); };
+  if (gt) gt.onclick = () => track(code);
 
   document.querySelectorAll('input[name="pay"]').forEach(r => r.onchange = () => {
     payMethod = r.value;
@@ -871,7 +1026,7 @@ function drawer(msg, code) {
         save();
         badge();
         setPromo(""); draft = {};
-        drawer(`Mã đơn: ${od.id}. Thanh toán: ${payOf(od.pay).name}. Nhân viên sẽ liên hệ xác nhận trong vòng 15 phút.`, od.id);
+        renderCart(`Mã đơn: ${od.id}. Thanh toán: ${payOf(od.pay).name}. Nhân viên sẽ liên hệ xác nhận trong vòng 15 phút.`, od.id);
       };
 
       // Địa chỉ khác với địa chỉ mặc định trong tài khoản -> hỏi có muốn lưu không
@@ -893,11 +1048,167 @@ function drawer(msg, code) {
 /* ==========================================================================
    9. KHỞI CHẠY ỨNG DỤNG (INITIALIZATION)
    ========================================================================== */
-$("#cb").onclick = () => { drawer(); $("#dr").classList.add("on"); };
-if ($("#q")) $("#q").oninput = list;
+/* Mở trang giỏ hàng; toCheckout = true thì cuộn thẳng tới phần thanh toán */
+function openCart(toCheckout = false) {
+  hideMini();
+  $("#ov").classList.remove("on");
+  setView("cartpage");
+  setURL("#gio-hang");
+  document.title = "Giỏ hàng – V0 PC Store";
+  renderCart();
+  const box = $("#cart-info");
+  if (!toCheckout || !box) { window.scrollTo({ top: 0, behavior: "instant" }); return; }
+  box.scrollIntoView({ behavior: "instant" });
+  const empty = ["nm", "ph", "ad2"].map(i => $("#" + i)).find(e => !e.value.trim());
+  if (empty) empty.focus({ preventScroll: true });
+}
+
+/* Bảng xem nhanh giỏ hàng */
+function renderMini() {
+  const ids = Object.keys(cart).filter(k => cart[k] > 0 && P.some(p => p.id == k));
+  const count = ids.reduce((s, k) => s + cart[k], 0);
+  const sub = ids.reduce((s, k) => s + P.find(p => p.id == k).p * cart[k], 0);
+  const mc = $("#mc");
+
+  mc.innerHTML = ids.length ? `
+    <div class="mini-title">Sản phẩm đã thêm (${count})</div>
+    <ul class="mini-list">
+      ${ids.map(k => {
+        const p = P.find(x => x.id == k);
+        return `
+          <li>
+            <img src="${IMG[p.i]}" alt="" onerror="this.onerror=null;this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
+            <div>
+              <b>${p.n}</b>
+              <small>Số lượng: ${cart[k]}</small>
+            </div>
+            <span class="item-price">${vnd(p.p * cart[k])}</span>
+          </li>`;
+      }).join("")}
+    </ul>
+    <div class="summary-row"><span>Tạm tính</span><b>${vnd(sub)}</b></div>
+    <div class="mini-actions">
+      <button class="btn-secondary" id="mc-view">Xem chi tiết giỏ hàng</button>
+      <button class="btn-primary" id="mc-pay">Thanh toán</button>
+    </div>
+  ` : `<p class="mini-empty">Giỏ hàng đang trống</p>`;
+
+  if (ids.length) {
+    $("#mc-view").onclick = () => openCart();
+    $("#mc-pay").onclick = () => openCart(true);
+  }
+}
+
+let miniTimer;
+function showMini() {
+  clearTimeout(miniTimer);
+  if (!$("#cartpage").hidden) return; // đang ở trang giỏ hàng thì không cần xem nhanh
+  if ($("#mc").hidden) { renderMini(); $("#mc").hidden = false; }
+}
+function hideMini() {
+  clearTimeout(miniTimer);
+  $("#mc").hidden = true;
+}
+
+const cartWrap = $("#cw");
+// Chỉ chuột mới có thao tác rê; trên màn hình cảm ứng, chạm vào nút sẽ mở giỏ đầy đủ
+cartWrap.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") showMini(); });
+cartWrap.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") miniTimer = setTimeout(hideMini, 200); });
+// Người dùng bàn phím: Tab tới nút giỏ hàng cũng hiện bảng, Esc để đóng
+cartWrap.addEventListener("focusin", e => { if (e.target.matches(":focus-visible")) showMini(); });
+cartWrap.addEventListener("focusout", e => { if (!cartWrap.contains(e.relatedTarget) && !cartWrap.matches(":hover")) hideMini(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideMini(); });
+
+$("#cb").onclick = () => openCart();
+
+/* ---------- Ô tìm kiếm: gợi ý khi gõ, Enter mới lọc danh sách ---------- */
+const qEl = $("#q"), sgEl = $("#sg");
+let sgIdx = -1; // gợi ý đang chọn bằng phím mũi tên
+
+function hideSuggest() {
+  const box = $("#sg"), input = $("#q");
+  box.hidden = true;
+  input.setAttribute("aria-expanded", "false");
+  input.removeAttribute("aria-activedescendant");
+}
+
+function renderSuggest() {
+  const k = qEl.value.trim().toLowerCase();
+  if (!k) { hideSuggest(); return; }
+  const found = searchProducts(k);
+  sgIdx = -1;
+
+  sgEl.innerHTML = found.length ? `
+    <div id="sg-list" role="listbox" aria-label="Gợi ý sản phẩm">
+      ${found.slice(0, 6).map((p, i) => `
+        <button type="button" class="sg-item" id="sg-${i}" role="option" aria-selected="false" tabindex="-1" data-id="${p.id}">
+          <img src="${IMG[p.i]}" alt="" onerror="this.onerror=null;this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
+          <span class="sg-text"><b>${p.n}</b><small>${p.cat} · ${p.b}</small></span>
+          <span class="item-price">${vnd(p.p)}</span>
+        </button>`).join("")}
+    </div>
+    <button type="button" class="sg-all" tabindex="-1">Nhấn Enter để xem tất cả ${found.length} kết quả</button>
+  ` : `<p class="mini-empty">Không tìm thấy sản phẩm phù hợp</p>`;
+
+  sgEl.hidden = false;
+  qEl.setAttribute("aria-expanded", "true");
+  qEl.removeAttribute("aria-activedescendant");
+  sgEl.querySelectorAll(".sg-item").forEach(b => b.onclick = () => pickSuggest(+b.dataset.id));
+  const all = sgEl.querySelector(".sg-all");
+  if (all) all.onclick = applySearch;
+}
+
+function pickSuggest(id) {
+  qEl.blur();
+  showProduct(id);
+}
+
+/* Nhấn Enter: lọc danh sách ở trang chủ theo từ khóa */
+function applySearch() {
+  query = qEl.value.trim().toLowerCase();
+  if (query) cat = "Tất cả";
+  qEl.blur();
+  chips();
+  list();
+  $("#ov").classList.remove("on");
+  showShop();
+  $("#cats").scrollIntoView();
+}
+
+qEl.oninput = () => {
+  // Xóa hết chữ thì danh sách trở lại đầy đủ
+  if (!qEl.value.trim() && query) { query = ""; list(); }
+  renderSuggest();
+};
+qEl.onfocus = renderSuggest;
+qEl.onkeydown = e => {
+  if (e.isComposing) return; // đang gõ dấu tiếng Việt
+  const items = sgEl.hidden ? [] : [...sgEl.querySelectorAll(".sg-item")];
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (sgEl.hidden) { renderSuggest(); return; }
+    if (!items.length) return;
+    const n = items.length + 1, step = e.key === "ArrowDown" ? 1 : -1;
+    sgIdx = (sgIdx + 1 + step + n) % n - 1;
+    items.forEach((b, i) => b.setAttribute("aria-selected", i === sgIdx));
+    if (sgIdx < 0) qEl.removeAttribute("aria-activedescendant");
+    else { qEl.setAttribute("aria-activedescendant", "sg-" + sgIdx); items[sgIdx].scrollIntoView({ block: "nearest" }); }
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (items[sgIdx]) pickSuggest(+items[sgIdx].dataset.id);
+    else applySearch();
+  } else if (e.key === "Escape" && !sgEl.hidden) {
+    e.preventDefault();
+    hideSuggest();
+  }
+};
+sgEl.addEventListener("mousedown", e => e.preventDefault()); // bấm vào gợi ý không làm mất focus ô tìm kiếm
+qEl.addEventListener("blur", hideSuggest);
+
 
 // Render các thành phần giao diện ban đầu
 chips();
 list();
 badge();
 hdr();
+route();
