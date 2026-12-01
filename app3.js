@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V0 PC STORE - JAVASCRIPT CONTROLLER (FRONTEND ONLY)
+   PEGASUS COMPANY - JAVASCRIPT CONTROLLER (FRONTEND ONLY)
    Kiến trúc: Vanilla ES6+ Modularity & Responsive State Management
    ========================================================================== */
 
@@ -75,7 +75,7 @@ const vnd = n => (n || 0).toLocaleString("vi-VN") + "₫";
 const logoEl = $("#lg");
 if (logoEl) logoEl.src = IMG.logo;
 
-let cat = "Tất cả", cart = {}, sort = "", query = ""; // query: từ khóa đã nhấn Enter
+let cart = {}, sort = "";
 try { cart = JSON.parse(localStorage.getItem("v0cart") || "{}") } catch(e) {}
 
 const save = () => { try { localStorage.setItem("v0cart", JSON.stringify(cart)) } catch(e) {} };
@@ -101,54 +101,52 @@ initTheme();
 /* ==========================================================================
    4. HIỂN THỊ DANH MỤC, SẮP XẾP VÀ LƯỚI SẢN PHẨM
    ========================================================================== */
-function chips() {
-  const catsContainer = $("#cats");
-  if (!catsContainer) return;
+/* Thanh danh mục + sắp xếp, dùng cho cả trang chủ và trang danh sách.
+   box: nơi hiển thị · active: danh mục đang chọn · onSort: vẽ lại lưới khi đổi cách sắp xếp */
+function chips(box = $("#cats"), active = "Tất cả", onSort = list) {
+  if (!box) return;
 
   const countForCat = c => c === "Tất cả" ? P.length : P.filter(p => p.cat === c).length;
 
-  catsContainer.innerHTML = cats.map(c => `
-    <button class="chip" aria-pressed="${c == cat}" data-c="${c}">
+  box.innerHTML = cats.map(c => `
+    <button class="chip" aria-pressed="${c == active}" data-c="${c}">
       <span>${c}</span>
       <span class="chip-count">${countForCat(c)}</span>
     </button>
   `).join("") + `
-    <select id="so" aria-label="Sắp xếp sản phẩm">
+    <select aria-label="Sắp xếp sản phẩm">
       <option value="">Sắp xếp: Mặc định</option>
       <option value="a">Giá: Thấp đến cao</option>
       <option value="d">Giá: Cao đến thấp</option>
     </select>
   `;
 
-  const soEl = $("#so");
-  if (soEl) {
-    soEl.value = sort;
-    soEl.onchange = e => { sort = e.target.value; list(); };
-  }
+  const soEl = box.querySelector("select");
+  soEl.value = sort;
+  soEl.onchange = e => { sort = e.target.value; onSort(); };
 
-  document.querySelectorAll(".chip").forEach(b => {
-    b.onclick = () => { cat = b.dataset.c; chips(); list(); };
+  box.querySelectorAll(".chip").forEach(b => {
+    b.onclick = () => showListing({ cat: b.dataset.c });
   });
 }
 
 const searchProducts = k => P.filter(p => (p.n + " " + p.b + " " + p.cat).toLowerCase().includes(k));
+const sortProducts = a => sort ? [...a].sort((x, y) => sort == "a" ? x.p - y.p : y.p - x.p) : a;
 
-function list() {
-  const grid = $("#g");
-  if (!grid) return;
-
-  let a = searchProducts(query).filter(p => cat == "Tất cả" || p.cat == cat);
-
-  if (sort) a.sort((x, y) => sort == "a" ? x.p - y.p : y.p - x.p);
-
-  grid.innerHTML = a.length ? a.map(cardHTML).join("") : `
+function renderGrid(grid, items) {
+  grid.innerHTML = items.length ? sortProducts(items).map(cardHTML).join("") : `
     <div class="empty-state">
       <h3>Không tìm thấy sản phẩm phù hợp</h3>
       <p>Thử tìm với từ khóa khác (ví dụ: RTX, i9, RAM) hoặc bấm chọn danh mục “Tất cả”.</p>
     </div>
   `;
-
   bindCards(grid);
+}
+
+/* Lưới sản phẩm ở trang chủ */
+function list() {
+  const grid = $("#g");
+  if (grid) renderGrid(grid, P);
 }
 
 function cardHTML(p) {
@@ -219,27 +217,81 @@ function badge() {
    5. TRANG CHI TIẾT SẢN PHẨM
    ========================================================================== */
 const HOME_TITLE = document.title;
-let shopY = 0; // vị trí cuộn ở trang chủ, để quay lại đúng chỗ đang xem
+const scrollMemo = {}; // vị trí cuộn của trang chủ và từng trang danh sách
+let listHash = "";     // địa chỉ trang danh sách đang mở
+let lastList = "";     // nơi khách vừa xem: "" là trang chủ
 
-/* Chỉ hiện một khu vực nội dung: shop | product | cartpage | auth | acct */
+/* Chỉ hiện một khu vực nội dung: shop | listing | product | cartpage | auth | acct */
 function setView(id) {
-  if (id !== "shop" && !$("#shop").hidden) shopY = window.scrollY;
-  ["shop", "product", "cartpage", "auth", "acct"].forEach(v => { $("#" + v).hidden = v !== id; });
+  const from = !$("#shop").hidden ? "" : !$("#listing").hidden ? listHash : null;
+  if (from !== null) { scrollMemo[from] = window.scrollY; lastList = from; }
+  ["shop", "listing", "product", "cartpage", "auth", "acct"].forEach(v => { $("#" + v).hidden = v !== id; });
   if (id !== "auth") backToCart = false;
   hideSuggest();
   if (id !== "product") document.title = HOME_TITLE;
 }
 
-/* Quay lại danh sách, giữ nguyên bộ lọc và vị trí cuộn */
+/* Tên danh mục -> đoạn địa chỉ không dấu, ví dụ "Phím & chuột" -> "phim-chuot" */
+const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d")
+  .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/* Đọc địa chỉ trang danh sách: { cat } cho danh mục, { q } cho kết quả tìm kiếm */
+function parseList(hash) {
+  const c = hash.match(/^#danh-muc\/(.+)$/);
+  if (c) {
+    const name = cats.find(x => slug(x) === c[1]);
+    return name ? { cat: name } : null;
+  }
+  const s = hash.match(/^#tim-kiem\/(.+)$/);
+  if (!s) return null;
+  try { return { q: decodeURIComponent(s[1]) }; } catch(e) { return null; }
+}
+
+function showListing(view) {
+  const isSearch = view.q !== undefined;
+  const hash = isSearch ? "#tim-kiem/" + encodeURIComponent(view.q) : "#danh-muc/" + slug(view.cat);
+  const isAll = view.cat === "Tất cả";
+  const items = isSearch ? searchProducts(view.q.toLowerCase()) : P.filter(p => isAll || p.cat === view.cat);
+  const title = isSearch ? `Kết quả cho “${view.q}”` : isAll ? "Tất cả sản phẩm" : view.cat;
+
+  setView("listing"); // gọi trước khi đổi listHash để nhớ đúng vị trí trang cũ
+  listHash = hash;
+  setURL(hash);
+  $("#ov").classList.remove("on");
+  $("#q").value = isSearch ? view.q : "";
+  document.title = `${title} – Pegasus Company`;
+
+  const el = $("#listing");
+  el.innerHTML = `
+    <nav class="pd-crumb" aria-label="Đường dẫn">
+      <button id="ls-home">Trang chủ</button><span>/</span><b>${esc(isSearch ? "Tìm kiếm" : title)}</b>
+    </nav>
+    <div class="list-head">
+      <span class="sub-heading">${isSearch ? "TÌM KIẾM SẢN PHẨM" : "DANH MỤC LINH KIỆN"}</span>
+      <h1 class="section-title">${esc(title)}</h1>
+      <p>${items.length} sản phẩm</p>
+    </div>
+    <div class="filter-toolbar" id="lcats"></div>
+    <div class="products-grid" aria-live="polite"></div>
+  `;
+
+  const draw = () => renderGrid(el.querySelector(".products-grid"), items);
+  chips($("#lcats"), isSearch ? "" : view.cat, draw);
+  draw();
+  $("#ls-home").onclick = showShop;
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+/* Quay lại trang chủ hoặc trang danh sách vừa xem, đúng vị trí cũ */
 function backToList() {
-  const y = shopY;
-  showShop();
+  const hash = lastList, y = scrollMemo[hash] || 0, view = parseList(hash);
+  if (view) showListing(view);
+  else showShop();
   window.scrollTo({ top: y, behavior: "instant" });
 }
 
 /* Về trang chủ và cuộn tới danh mục */
-function goCatalog(c) {
-  if (c) { cat = c; query = ""; $("#q").value = ""; chips(); list(); }
+function goCatalog() {
   showShop();
   $("#cats").scrollIntoView();
 }
@@ -251,7 +303,7 @@ function showProduct(id) {
   setView("product");
   setURL("#san-pham/" + p.id);
   $("#ov").classList.remove("on");
-  document.title = `${p.n} – V0 PC Store`;
+  document.title = `${p.n} – Pegasus Company`;
 
   const discount = p.o ? Math.round((1 - p.p / p.o) * 100) : 0;
   const savedPrice = p.o ? p.o - p.p : 0;
@@ -330,7 +382,7 @@ function showProduct(id) {
   $("#pd-add").onclick = () => add(p.id, qty);
   $("#pd-buy").onclick = () => { add(p.id, qty); openCart(); };
   $("#pd-home").onclick = showShop;
-  $("#pd-cat").onclick = () => goCatalog(p.cat);
+  $("#pd-cat").onclick = () => showListing({ cat: p.cat });
   $("#pd-back").onclick = backToList;
   bindCards(el.querySelector(".products-grid"));
 
@@ -361,7 +413,7 @@ function ordHTML(x) {
       <ol class="steps">${x.status == 3 ? `<li class="bad on"><span>Đã hủy đơn hàng</span><small>${fd(x.cancelAt)}</small></li>` : st}</ol>
       <div style="font-size:13px;color:var(--text-muted);border-top:1px solid var(--border-subtle);padding-top:8px">
         Đặt lúc: ${fd(x.log[0])} · Khách hàng: <b>${x.name}</b> (${x.phone})<br>
-        Địa chỉ giao: ${x.addr}${x.pay && payOf(x.pay) ? `<br>Thanh toán: <b>${payOf(x.pay).name}</b>` : ""}
+        Địa chỉ giao: ${x.addr}${storeOf(x.store) ? `<br>Cửa hàng giao: <b>${storeOf(x.store).name}</b>` : ""}${x.pay && payOf(x.pay) ? `<br>Thanh toán: <b>${payOf(x.pay).name}</b>` : ""}
       </div>
       <ul style="padding-left:18px;font-size:13px;color:var(--text-main);margin:4px 0">${x.items.map(i => `<li>${i.n} <b>×${i.q}</b></li>`).join("")}</ul>
       ${x.promo ? `<div class="oh" style="font-size:13px;color:var(--accent-success)"><span>Voucher áp dụng (${x.promo.code})</span><span>-${vnd(x.promo.disc)}</span></div>` : ""}
@@ -483,7 +535,7 @@ function showAuth(mode) {
   a.innerHTML = `
     <div class="acard">
       <h1>${reg ? "Đăng ký thành viên" : "Đăng nhập tài khoản"}</h1>
-      <p style="font-size:14px;color:var(--text-muted)">${reg ? "Tạo tài khoản để theo dõi đơn hàng và nhận ưu đãi tích điểm." : "Chào mừng bạn quay lại hệ thống V0 PC Store."}</p>
+      <p style="font-size:14px;color:var(--text-muted)">${reg ? "Tạo tài khoản để theo dõi đơn hàng và nhận ưu đãi tích điểm." : "Chào mừng bạn quay lại hệ thống Pegasus Company."}</p>
       <form id="af" novalidate>
         ${reg ? f("rn","Họ và tên","text","name") + f("re","Email liên hệ","email","email") + f("rp","Số điện thoại","tel","tel") + f("r1","Mật khẩu","password","new-password") + f("r2","Xác nhận lại mật khẩu","password","new-password") : f("le","Email hoặc số điện thoại","text","username") + f("l1","Mật khẩu","password","current-password")}
         <div class="err" id="er" role="alert"></div>
@@ -550,7 +602,7 @@ function setURL(hash) {
 }
 
 function clearPageURL() {
-  if (/^#(tai-khoan|san-pham|gio-hang)/.test(location.hash)) setURL("");
+  if (/^#(tai-khoan|san-pham|gio-hang|danh-muc|tim-kiem)/.test(location.hash)) setURL("");
 }
 
 function showAcct(tab = "info") {
@@ -596,7 +648,7 @@ function showAcct(tab = "info") {
     body = L.length ? `
       <p style="font-size:14px;color:var(--text-muted)">Bạn có <b>${L.length}</b> đơn hàng đã thực hiện.</p>
       <div>${L.map(x => ordHTML(x)).join("")}</div>
-    ` : `<div class="empty-state" style="padding:30px 10px"><p>Bạn chưa có đơn hàng nào tại V0 PC Store.</p></div>`;
+    ` : `<div class="empty-state" style="padding:30px 10px"><p>Bạn chưa có đơn hàng nào tại Pegasus Company.</p></div>`;
   }
 
   const initial = (u.name.trim().split(/\s+/).pop() || "?").charAt(0).toUpperCase();
@@ -686,7 +738,18 @@ function route() {
   if (location.hash === "#gio-hang") { openCart(); return; }
   const t = ACCT_TABS.find(x => x.hash === location.hash);
   if (t) { showAcct(t.id); return; }
-  if ($("#shop").hidden) backToList();
+  const view = parseList(location.hash);
+  if (view) {
+    const y = scrollMemo[location.hash] || 0; // đọc trước vì showListing sẽ ghi nhớ trang đang rời
+    showListing(view);
+    window.scrollTo({ top: y, behavior: "instant" });
+    return;
+  }
+  if ($("#shop").hidden) {
+    const y = scrollMemo[""] || 0;
+    showShop();
+    window.scrollTo({ top: y, behavior: "instant" });
+  }
 }
 window.addEventListener("hashchange", route);
 history.scrollRestoration = "manual";
@@ -780,6 +843,32 @@ const PAY = [
 let payMethod = "cod";
 try { const sp = localStorage.getItem("v0pay"); if (PAY.some(m => m.id == sp)) payMethod = sp; } catch(e) {}
 const payOf = id => PAY.find(m => m.id == id);
+
+/* Danh sách cửa hàng giao hàng: thêm cửa hàng mới bằng cách thêm một dòng */
+const STORES = [
+  { id: "q1", name: "Pegasus Company Quận 1" },
+  { id: "td", name: "Pegasus Company Thủ Đức" }
+];
+const storeOf = id => STORES.find(s => s.id == id);
+let storeId = "";
+try { const ss = localStorage.getItem("v0store"); if (storeOf(ss)) storeId = ss; } catch(e) {}
+
+const storeEl = $("#st");
+storeEl.innerHTML = `<option value="">-- Chọn cửa hàng --</option>` +
+  STORES.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+storeEl.value = storeId;
+storeEl.onchange = () => {
+  storeId = storeEl.value;
+  try { localStorage.setItem("v0store", storeId); } catch(e) {}
+  if (storeId) toast(`Đã chọn ${storeOf(storeId).name}`);
+};
+
+/* Từ trang giỏ hàng về trang chủ, đưa tới ô chọn cửa hàng */
+function goStore() {
+  showShop();
+  storeEl.scrollIntoView({ block: "center", behavior: "instant" });
+  storeEl.focus({ preventScroll: true });
+}
 
 /* Mã QR chuyển khoản (TẠM THỜI): đặt ảnh QR vào ./IMG/qr-bank.png, hoặc đổi đường dẫn tại đây */
 const BANK_QR = "./IMG/qr-bank.png";
@@ -943,6 +1032,11 @@ function renderCart(msg, code) {
           <span class="total-amount">${vnd(t)}</span>
         </div>
 
+        <div class="cart-store">
+          <span>Cửa hàng giao: <b>${storeOf(storeId) ? storeOf(storeId).name : "Chưa chọn"}</b></span>
+          <button type="button" id="ct-store">${storeOf(storeId) ? "Thay đổi" : "Chọn cửa hàng"}</button>
+        </div>
+
         <button class="btn-checkout" id="ck">Xác Nhận Đặt Hàng Ngay</button>
       </aside>
     </div>
@@ -993,6 +1087,9 @@ function renderCart(msg, code) {
     const pn = $("#pn"); if (pn) { pn.innerHTML = payNoteHTML(payMethod); pn.classList.toggle("warn", payMethod == "card"); }
   });
 
+  const cs = $("#ct-store");
+  if (cs) cs.onclick = goStore;
+
   const ck = $("#ck");
   if (ck) {
     ck.onclick = () => {
@@ -1007,6 +1104,13 @@ function renderCart(msg, code) {
         return;
       }
 
+      const shopSel = storeOf(storeId);
+      if (!shopSel) {
+        goStore();
+        toast("Vui lòng chọn cửa hàng giao hàng, sau đó mở lại giỏ hàng để đặt hàng.", 3500);
+        return;
+      }
+
       const info = { name: nmEl.value.trim(), phone: phEl.value.trim(), addr: adEl.value.trim() };
 
       const place = () => {
@@ -1015,6 +1119,7 @@ function renderCart(msg, code) {
           name: info.name,
           phone: info.phone,
           addr: info.addr,
+          store: shopSel.id,
           pay: payMethod,
           total: t,
           sub: sub,
@@ -1026,7 +1131,7 @@ function renderCart(msg, code) {
         save();
         badge();
         setPromo(""); draft = {};
-        renderCart(`Mã đơn: ${od.id}. Thanh toán: ${payOf(od.pay).name}. Nhân viên sẽ liên hệ xác nhận trong vòng 15 phút.`, od.id);
+        renderCart(`Mã đơn: ${od.id}. Cửa hàng giao: ${shopSel.name}. Thanh toán: ${payOf(od.pay).name}. Nhân viên sẽ liên hệ xác nhận trong vòng 15 phút.`, od.id);
       };
 
       // Địa chỉ khác với địa chỉ mặc định trong tài khoản -> hỏi có muốn lưu không
@@ -1054,7 +1159,7 @@ function openCart(toCheckout = false) {
   $("#ov").classList.remove("on");
   setView("cartpage");
   setURL("#gio-hang");
-  document.title = "Giỏ hàng – V0 PC Store";
+  document.title = "Giỏ hàng – Pegasus Company";
   renderCart();
   const box = $("#cart-info");
   if (!toCheckout || !box) { window.scrollTo({ top: 0, behavior: "instant" }); return; }
@@ -1121,7 +1226,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") hideMini(); 
 
 $("#cb").onclick = () => openCart();
 
-/* ---------- Ô tìm kiếm: gợi ý khi gõ, Enter mới lọc danh sách ---------- */
+/* ---------- Ô tìm kiếm: gợi ý khi gõ, Enter mở trang kết quả ---------- */
 const qEl = $("#q"), sgEl = $("#sg");
 let sgIdx = -1; // gợi ý đang chọn bằng phím mũi tên
 
@@ -1163,23 +1268,15 @@ function pickSuggest(id) {
   showProduct(id);
 }
 
-/* Nhấn Enter: lọc danh sách ở trang chủ theo từ khóa */
+/* Nhấn Enter: mở trang kết quả tìm kiếm */
 function applySearch() {
-  query = qEl.value.trim().toLowerCase();
-  if (query) cat = "Tất cả";
+  const q = qEl.value.trim();
+  if (!q) return;
   qEl.blur();
-  chips();
-  list();
-  $("#ov").classList.remove("on");
-  showShop();
-  $("#cats").scrollIntoView();
+  showListing({ q });
 }
 
-qEl.oninput = () => {
-  // Xóa hết chữ thì danh sách trở lại đầy đủ
-  if (!qEl.value.trim() && query) { query = ""; list(); }
-  renderSuggest();
-};
+qEl.oninput = renderSuggest;
 qEl.onfocus = renderSuggest;
 qEl.onkeydown = e => {
   if (e.isComposing) return; // đang gõ dấu tiếng Việt

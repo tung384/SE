@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>V0 PC Store – Hệ Thống Bán Lẻ & Build PC Cao Cấp</title>
+  <title>Pegasus Company – Hệ Thống Bán Lẻ & Build PC Cao Cấp</title>
   <meta name="description" content="Chuyên cung cấp linh kiện máy tính, CPU, VGA, Mainboard, RAM, SSD chính hãng với giá tốt nhất. Tự build PC theo ý thích, bảo hành chu đáo.">
   
   <!-- Phông chữ Google Fonts: Be Vietnam Pro -->
@@ -20,12 +20,12 @@
   <header class="site-header">
     <div class="header-inner">
       <!-- Logo thương hiệu -->
-      <a href="javascript:showShop()" class="brand-logo" title="Trang chủ V0 PC Store">
+      <a href="javascript:showShop()" class="brand-logo" title="Trang chủ Pegasus Company">
         <div class="logo-box">
-          <img id="lg" src="./IMG/apple-icon.png" alt="V0 PC Logo" onerror="this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
+          <img id="lg" src="./IMG/apple-icon.png" alt="Pegasus Company Logo" onerror="this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
         </div>
         <div class="brand-text">
-          <span class="brand-name">V0 TECH<span class="brand-dot">.</span></span>
+          <span class="brand-name">Pegasus Company<span class="brand-dot">.</span></span>
           <span class="brand-tagline">PC & Hardware</span>
         </div>
       </a>
@@ -161,6 +161,11 @@
           <span class="sub-heading">DANH MỤC LINH KIỆN</span>
           <h2 class="section-title">Chọn Linh Kiện Build PC</h2>
         </div>
+        <!-- Chọn cửa hàng giao hàng (danh sách cửa hàng khai báo trong app3.js) -->
+        <label class="store-field">
+          <span>Cửa hàng giao hàng</span>
+          <select id="st" autocomplete="off"></select>
+        </label>
       </div>
 
       <!-- Thanh lọc danh mục và sắp xếp (render bởi app3.js) -->
@@ -170,6 +175,9 @@
       <main class="products-grid" id="g" aria-live="polite"></main>
     </section>
   </div>
+
+  <!-- ==================== TRANG DANH MỤC / KẾT QUẢ TÌM KIẾM ==================== -->
+  <section id="listing" class="listing-page" hidden></section>
 
   <!-- ==================== TRANG CHI TIẾT SẢN PHẨM ==================== -->
   <section id="product" class="product-page" hidden></section>
@@ -195,7 +203,7 @@
           <div class="logo-box">
             <img src="./IMG/apple-icon.png" alt="Logo" onerror="this.src='https://api.iconify.design/lucide:cpu.svg?color=%233b82f6'">
           </div>
-          <span class="brand-name">V0 TECH<span class="brand-dot">.</span></span>
+          <span class="brand-name">Pegasus Company<span class="brand-dot">.</span></span>
         </div>
         <p class="footer-desc">
           Hệ thống cung cấp linh kiện máy tính, giải pháp tản nhiệt và PC Gaming hàng đầu. 
@@ -247,7 +255,7 @@
     </div>
 
     <div class="footer-bottom">
-      <p>© 2026 V0 TECH Co., Ltd. Tất cả quyền được bảo lưu. Thiết kế giao diện Frontend chuẩn UI/UX.</p>
+      <p>© 2026 Pegasus Company. Tất cả quyền được bảo lưu. Thiết kế giao diện Frontend chuẩn UI/UX.</p>
     </div>
   </footer>
 

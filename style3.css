@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V0 PC STORE - MODERN HI-END HARDWARE DESIGN SYSTEM
+   PEGASUS COMPANY - MODERN HI-END HARDWARE DESIGN SYSTEM
    Thiết kế bởi Kỹ sư Front-End / UI-UX Designer
    ========================================================================== */
 
@@ -1778,3 +1778,40 @@ html[data-theme="light"] .cart-item img {
 /* ô nhập voucher không tràn khung trên màn hình hẹp */
 .cart-page .promo-input-row input { min-width: 0; }
 .cart-page .promo-input-row button { white-space: nowrap; }
+
+/* ==========================================================================
+   TRANG DANH MỤC / KẾT QUẢ TÌM KIẾM
+   ========================================================================== */
+.listing-page { max-width: 1320px; margin: 0 auto; padding: 24px 24px 0; min-height: 60vh; }
+.list-head { margin-top: 18px; }
+.list-head .section-title { overflow-wrap: anywhere; }
+.list-head p { font-size: 14px; color: var(--text-muted); margin-top: 2px; }
+@media (max-width: 600px) {
+  .listing-page { padding: 16px 16px 0; }
+}
+
+/* Ô chọn cửa hàng giao hàng (bên phải tiêu đề danh mục) */
+.catalog-header { flex-wrap: wrap; gap: 16px; }
+.store-field { display: flex; flex-direction: column; gap: 6px; width: min(320px, 100%); font-size: 13.5px; font-weight: 600; }
+.store-field select { width: 100%; padding: 10px 14px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.store-field select:hover { border-color: var(--border-medium); }
+.store-field select:focus { border-color: var(--border-focus); }
+@media (max-width: 600px) {
+  .store-field { width: 100%; }
+}
+.store-field option { background: var(--bg-surface); color: var(--text-main); }
+
+/* Cửa hàng đã chọn, hiển thị ở trang giỏ hàng */
+.cart-store { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle); font-size: 13.5px; color: var(--text-muted); }
+.cart-store b { color: var(--text-main); }
+.cart-store button { flex: none; font-size: 12.5px; font-weight: 600; color: var(--brand-primary); }
+
+/* Tên thương hiệu dài hơn: ở màn hình cỡ vừa chỉ hiện biểu tượng nút để header đủ chỗ */
+@media (min-width: 769px) and (max-width: 1180px) {
+  .header-inner { gap: 14px; }
+  .search-box { min-width: 0; }
+  .nav-btn .btn-label { display: none; }
+}
+
+/* Thẻ mã QR hình chữ nhật đứng: hiện lớn hơn để dễ quét */
+.pay-qr { max-width: 280px; height: auto; aspect-ratio: auto; }
