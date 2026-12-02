@@ -103,13 +103,45 @@ initTheme();
    ========================================================================== */
 /* Thanh danh mục + sắp xếp, dùng cho cả trang chủ và trang danh sách.
    box: nơi hiển thị · active: danh mục đang chọn · onSort: vẽ lại lưới khi đổi cách sắp xếp */
+/* =====================================================
+   HIỂN THỊ DANH MỤC SẢN PHẨM
+   Trang chủ: Chỉ có nút Tất cả
+   Trang danh mục: Hiển thị đầy đủ danh mục
+   ===================================================== */
+
 function chips(box = $("#cats"), active = "Tất cả", onSort = list) {
   if (!box) return;
 
-  const countForCat = c => c === "Tất cả" ? P.length : P.filter(p => p.cat === c).length;
+  // TRƯỜNG HỢP 1: THANH DANH MỤC TRÊN TRANG CHỦ
+  if (box.id === "cats") {
+
+    box.innerHTML = `
+      <button class="chip"
+              aria-pressed="true"
+              data-c="Tất cả">
+        <span>Tất cả</span>
+        <icon></icon>
+      </button>
+    `;
+
+    // Nhấn Tất cả để mở trang danh sách sản phẩm
+    box.querySelector(".chip").onclick = () => {
+      showListing({ cat: "Tất cả" });
+    };
+
+    return;
+  }
+
+  // TRƯỜNG HỢP 2: TRANG DANH MỤC SẢN PHẨM
+  const countForCat = c =>
+    c === "Tất cả"
+      ? P.length
+      : P.filter(p => p.cat === c).length;
 
   box.innerHTML = cats.map(c => `
-    <button class="chip" aria-pressed="${c == active}" data-c="${c}">
+    <button class="chip"
+            aria-pressed="${c == active}"
+            data-c="${c}">
       <span>${c}</span>
       <span class="chip-count">${countForCat(c)}</span>
     </button>
@@ -122,11 +154,18 @@ function chips(box = $("#cats"), active = "Tất cả", onSort = list) {
   `;
 
   const soEl = box.querySelector("select");
+
   soEl.value = sort;
-  soEl.onchange = e => { sort = e.target.value; onSort(); };
+
+  soEl.onchange = e => {
+    sort = e.target.value;
+    onSort();
+  };
 
   box.querySelectorAll(".chip").forEach(b => {
-    b.onclick = () => showListing({ cat: b.dataset.c });
+    b.onclick = () => showListing({
+      cat: b.dataset.c
+    });
   });
 }
 
@@ -143,10 +182,23 @@ function renderGrid(grid, items) {
   bindCards(grid);
 }
 
-/* Lưới sản phẩm ở trang chủ */
+/* =====================================================
+   SẢN PHẨM NỔI BẬT TRÊN TRANG CHỦ
+   Chỉ hiển thị 4 sản phẩm được lựa chọn
+   ===================================================== */
+
+const FEATURED_PRODUCT_IDS = [1, 2, 3, 4];
+
 function list() {
   const grid = $("#g");
-  if (grid) renderGrid(grid, P);
+
+  if (grid) {
+    const featuredProducts = P.filter(p =>
+      FEATURED_PRODUCT_IDS.includes(p.id)
+    );
+
+    renderGrid(grid, featuredProducts);
+  }
 }
 
 function cardHTML(p) {
@@ -266,18 +318,29 @@ function showListing(view) {
     <nav class="pd-crumb" aria-label="Đường dẫn">
       <button id="ls-home">Trang chủ</button><span>/</span><b>${esc(isSearch ? "Tìm kiếm" : title)}</b>
     </nav>
-    <div class="list-head">
-      <span class="sub-heading">${isSearch ? "TÌM KIẾM SẢN PHẨM" : "DANH MỤC LINH KIỆN"}</span>
-      <h1 class="section-title">${esc(title)}</h1>
-      <p>${items.length} sản phẩm</p>
-    </div>
-    <div class="filter-toolbar" id="lcats"></div>
+<div class="list-head">
+  <span class="sub-heading">${isSearch ? "TÌM KIẾM SẢN PHẨM" : "DANH MỤC LINH KIỆN"}</span>
+  <h1 class="section-title">${esc(title)}</h1>
+  <p>${items.length} sản phẩm</p>
+</div>
+
+<!-- Chọn cửa hàng giao hàng -->
+<div class="list-store-wrap">
+  <label class="store-field">
+    <span>Cửa hàng giao hàng</span>
+    <select id="st" autocomplete="off"></select>
+  </label>
+</div>
+
+<div class="filter-toolbar" id="lcats"></div>
     <div class="products-grid" aria-live="polite"></div>
   `;
 
-  const draw = () => renderGrid(el.querySelector(".products-grid"), items);
-  chips($("#lcats"), isSearch ? "" : view.cat, draw);
-  draw();
+setupStoreSelector();
+
+const draw = () => renderGrid(el.querySelector(".products-grid"), items);
+chips($("#lcats"), isSearch ? "" : view.cat, draw);
+draw();
   $("#ls-home").onclick = showShop;
   window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -853,21 +916,68 @@ const storeOf = id => STORES.find(s => s.id == id);
 let storeId = "";
 try { const ss = localStorage.getItem("v0store"); if (storeOf(ss)) storeId = ss; } catch(e) {}
 
-const storeEl = $("#st");
-storeEl.innerHTML = `<option value="">-- Chọn cửa hàng --</option>` +
-  STORES.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
-storeEl.value = storeId;
-storeEl.onchange = () => {
-  storeId = storeEl.value;
-  try { localStorage.setItem("v0store", storeId); } catch(e) {}
-  if (storeId) toast(`Đã chọn ${storeOf(storeId).name}`);
-};
+function setupStoreSelector() {
+  const storeEl = $("#st");
+  if (!storeEl) return;
+
+  storeEl.innerHTML = `<option value="">-- Chọn cửa hàng --</option>` +
+    STORES.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+
+  storeEl.value = storeId;
+
+  storeEl.onchange = () => {
+    storeId = storeEl.value;
+    try {
+      localStorage.setItem("v0store", storeId);
+    } catch(e) {}
+
+    if (storeId) toast(`Đã chọn ${storeOf(storeId).name}`);
+  };
+}
 
 /* Từ trang giỏ hàng về trang chủ, đưa tới ô chọn cửa hàng */
 function goStore() {
-  showShop();
-  storeEl.scrollIntoView({ block: "center", behavior: "instant" });
-  storeEl.focus({ preventScroll: true });
+  // Mở trang danh mục tất cả sản phẩm
+  showListing({ cat: "Tất cả" });
+
+  // Cuộn đến ô chọn cửa hàng
+  const storeEl = $("#st");
+
+  if (storeEl) {
+    storeEl.scrollIntoView({ block: "center", behavior: "smooth" });
+    storeEl.focus({ preventScroll: true });
+  }
+}
+
+/* Khung chọn cửa hàng ngay tại trang giỏ hàng (không phải chuyển trang) */
+function pickStore() {
+  const o = $("#ov");
+  o.innerHTML = `
+    <div class="modal tk" style="max-width:460px" role="dialog" aria-modal="true" aria-labelledby="stt">
+      <div class="modal-top">
+        <h2 id="stt" style="font-size:20px;font-weight:800">Chọn cửa hàng giao hàng</h2>
+        <button class="close-btn" id="xx" aria-label="Đóng">×</button>
+      </div>
+      <div class="store-list" role="radiogroup" aria-label="Cửa hàng giao hàng">
+        ${STORES.map(st => `
+          <button type="button" class="store-opt${st.id == storeId ? " on" : ""}" role="radio" aria-checked="${st.id == storeId}" data-s="${st.id}">
+            <span class="store-dot" aria-hidden="true"></span>
+            <b>${st.name}</b>
+          </button>`).join("")}
+      </div>
+    </div>`;
+  o.classList.add("on");
+  $("#xx").onclick = () => o.classList.remove("on");
+  o.querySelectorAll("[data-s]").forEach(b => b.onclick = () => {
+    storeId = b.dataset.s;
+    try { localStorage.setItem("v0store", storeId); } catch(e) {}
+    const sel = $("#st"); if (sel) sel.value = storeId; // đồng bộ ô chọn ở trang chủ / danh mục
+    o.classList.remove("on");
+    if (!$("#cartpage").hidden) renderCart(); // vẽ lại giỏ hàng, thông tin đã nhập được giữ nguyên
+    toast(`Đã chọn ${storeOf(storeId).name}`);
+  });
+  const cur = o.querySelector(".store-opt.on") || o.querySelector(".store-opt");
+  if (cur) cur.focus();
 }
 
 /* Mã QR chuyển khoản (TẠM THỜI): đặt ảnh QR vào ./IMG/qr-bank.png, hoặc đổi đường dẫn tại đây */
@@ -877,8 +987,135 @@ const QR_FALLBACK = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
 
 function payNoteHTML(id) {
   const m = payOf(id);
-  if (id == "bank") return `${m.note}<img class="pay-qr" src="${BANK_QR}" alt="Mã QR chuyển khoản ngân hàng" onerror="this.onerror=null;this.src=QR_FALLBACK">`;
+
+  if (id == "bank") {
+    return `${m.note}
+      <img class="pay-qr" src="${BANK_QR}"
+        alt="Mã QR chuyển khoản ngân hàng"
+        onerror="this.onerror=null;this.src=QR_FALLBACK">`;
+  }
+
+  if (id == "card") {
+    return `
+      <div class="card-form">
+        <p class="card-form-title">Thông tin thẻ Visa / Mastercard</p>
+
+        <div class="card-field">
+          <label for="cardNumber">Số thẻ</label>
+          <input
+            id="cardNumber"
+            type="text"
+            inputmode="numeric"
+            maxlength="16"
+            placeholder="Nhập 16 chữ số trên thẻ"
+            autocomplete="off">
+        </div>
+
+        <div class="card-field">
+          <label for="cardName">Tên chủ thẻ</label>
+          <input
+            id="cardName"
+            type="text"
+            maxlength="60"
+            placeholder="VD: NGUYEN VAN A"
+            autocomplete="off">
+        </div>
+
+        <div class="card-row">
+          <div class="card-field">
+            <label for="cardExpiry">Ngày hết hạn</label>
+            <input
+              id="cardExpiry"
+              type="text"
+              inputmode="numeric"
+              maxlength="5"
+              placeholder="MM/YY"
+              autocomplete="off">
+          </div>
+
+          <div class="card-field">
+            <label for="cardCVV">CVV</label>
+            <input
+              id="cardCVV"
+              type="password"
+              inputmode="numeric"
+              maxlength="3"
+              placeholder="3 số"
+              autocomplete="off">
+          </div>
+        </div>
+
+        <p class="card-form-hint">
+          Vui lòng nhập đầy đủ thông tin được in trên thẻ.
+        </p>
+      </div>
+    `;
+  }
+
   return m.note;
+}
+// Xử lý form thẻ Visa / Mastercard
+function bindCardForm() {
+  const number = $("#cardNumber");
+  const expiry = $("#cardExpiry");
+  const cvv = $("#cardCVV");
+
+  if (!number || !expiry || !cvv) return;
+
+  // Chỉ cho nhập số thẻ
+  number.addEventListener("input", () => {
+    number.value = number.value.replace(/\D/g, "").slice(0, 16);
+  });
+
+  // Tự động thêm dấu / cho ngày hết hạn MM/YY
+  expiry.addEventListener("input", () => {
+    let value = expiry.value.replace(/\D/g, "").slice(0, 4);
+
+    if (value.length > 2) {
+      value = value.slice(0, 2) + "/" + value.slice(2);
+    }
+
+    expiry.value = value;
+  });
+
+  // CVV chỉ cho nhập số
+  cvv.addEventListener("input", () => {
+    cvv.value = cvv.value.replace(/\D/g, "").slice(0, 3);
+  });
+}
+
+// Kiểm tra định dạng thông tin thẻ
+function validateCardForm() {
+  const number = $("#cardNumber")?.value.trim() || "";
+  const name = $("#cardName")?.value.trim() || "";
+  const expiry = $("#cardExpiry")?.value.trim() || "";
+  const cvv = $("#cardCVV")?.value.trim() || "";
+
+  if (!/^\d{16}$/.test(number)) {
+    toast("Số thẻ phải gồm chính xác 16 chữ số.");
+    $("#cardNumber")?.focus();
+    return false;
+  }
+
+  if (!name) {
+    toast("Vui lòng nhập tên chủ thẻ.");
+    $("#cardName")?.focus();
+    return false;
+  }
+
+  if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) {
+    toast("Ngày hết hạn phải đúng định dạng MM/YY.");
+    $("#cardExpiry")?.focus();
+    return false;
+  }
+
+  if (!/^\d{3}$/.test(cvv)) {
+    toast("CVV phải gồm chính xác 3 chữ số.");
+    $("#cardCVV")?.focus();
+    return false;
+  }
+
+  return true;
 }
 
 /* Popup hỏi có muốn lưu địa chỉ vừa nhập làm địa chỉ mặc định không */
@@ -1049,7 +1286,7 @@ function renderCart(msg, code) {
       <p style="font-size:13.5px;color:var(--text-muted)">Hãy lựa chọn linh kiện để xây dựng bộ PC mơ ước của bạn.</p>
     </div>
   `);
-
+  bindCardForm();
   $("#ct-home").onclick = showShop;
   $("#dx").onclick = () => goCatalog();
 
@@ -1085,10 +1322,11 @@ function renderCart(msg, code) {
     try { localStorage.setItem("v0pay", payMethod); } catch(e) {}
     document.querySelectorAll(".pay-opt").forEach(l => l.classList.toggle("on", l.querySelector("input").checked));
     const pn = $("#pn"); if (pn) { pn.innerHTML = payNoteHTML(payMethod); pn.classList.toggle("warn", payMethod == "card"); }
+    bindCardForm();
   });
 
   const cs = $("#ct-store");
-  if (cs) cs.onclick = goStore;
+  if (cs) cs.onclick = pickStore;
 
   const ck = $("#ck");
   if (ck) {
@@ -1096,8 +1334,9 @@ function renderCart(msg, code) {
       const u = AU.cur();
       if (!u) { needLogin(); return; }
 
-      if (payMethod == "card") { toast("Vui lòng thêm thẻ của bạn trước khi tiếp tục", 3000); return; }
-
+if (payMethod == "card" && !validateCardForm()) {
+  return;
+}
       const nmEl = $("#nm"), phEl = $("#ph"), adEl = $("#ad2");
       if (!nmEl || !phEl || !adEl || !nmEl.value.trim() || !phEl.value.trim() || !adEl.value.trim()) {
         toast("Vui lòng điền đầy đủ Họ tên, Số điện thoại và Địa chỉ nhận hàng.");
@@ -1106,8 +1345,7 @@ function renderCart(msg, code) {
 
       const shopSel = storeOf(storeId);
       if (!shopSel) {
-        goStore();
-        toast("Vui lòng chọn cửa hàng giao hàng, sau đó mở lại giỏ hàng để đặt hàng.", 3500);
+        pickStore();
         return;
       }
 
