@@ -985,6 +985,25 @@ const BANK_QR = "./IMG/qr-bank.png";
 const QR_FALLBACK = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220"><rect width="220" height="220" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="6 6"/><text x="110" y="104" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#475569">Chèn mã QR</text><text x="110" y="126" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#94a3b8">./IMG/qr-bank.png</text></svg>');
 
+/* Thẻ: nháp trong bộ nhớ trang (mất khi tải lại, không ghi xuống đĩa, không giữ CVV)
+   + thẻ đã lưu MÔ PHỎNG (chỉ loại thẻ, 4 số cuối, tên, hạn). Khi có cổng thanh toán, thay `token` bằng token thật. */
+const cardDraft = { number: "", name: "", expiry: "" };
+let cardChoice = "new";
+const cardBrand = n => /^4/.test(n) ? "Visa" : /^(5[1-5]|2[2-7])/.test(n) ? "Mastercard" : "Thẻ";
+const SC = {
+  all() { try { return JSON.parse(localStorage.getItem("v0cards") || "{}"); } catch(e) { return {}; } },
+  list(uid) { return this.all()[uid] || []; },
+  add(uid, c) {
+    const a = this.all(); const l = (a[uid] || []).filter(x => !(x.last4 == c.last4 && x.brand == c.brand));
+    a[uid] = [c, ...l].slice(0, 3);
+    try { localStorage.setItem("v0cards", JSON.stringify(a)); } catch(e) {}
+  },
+  del(uid, id) {
+    const a = this.all(); a[uid] = (a[uid] || []).filter(x => x.id != id);
+    try { localStorage.setItem("v0cards", JSON.stringify(a)); } catch(e) {}
+  }
+};
+
 function payNoteHTML(id) {
   const m = payOf(id);
 
@@ -996,8 +1015,28 @@ function payNoteHTML(id) {
   }
 
   if (id == "card") {
+    const u = AU.cur();
+    const saved = u ? SC.list(u.id) : [];
+    if (cardChoice != "new" && !saved.some(c => c.id == cardChoice)) cardChoice = saved.length ? saved[0].id : "new";
+    if (cardChoice == "new" && saved.length && !cardDraft.number && !cardDraft.__touched) cardChoice = saved[0].id;
+    const savedHTML = saved.length ? `
+      <div class="saved-cards" role="radiogroup" aria-label="Thẻ đã lưu">
+        ${saved.map(c => `
+          <label class="saved-card${cardChoice == c.id ? " on" : ""}">
+            <input type="radio" name="cardsel" value="${c.id}"${cardChoice == c.id ? " checked" : ""}>
+            <span><b>${c.brand} •••• ${c.last4}</b><small>${esc(c.name)} · Hết hạn ${c.exp}</small></span>
+            <button type="button" class="saved-del" data-cd="${c.id}" aria-label="Xóa thẻ">Xóa</button>
+          </label>`).join("")}
+        <label class="saved-card${cardChoice == "new" ? " on" : ""}">
+          <input type="radio" name="cardsel" value="new"${cardChoice == "new" ? " checked" : ""}>
+          <span><b>Dùng thẻ khác</b></span>
+        </label>
+      </div>` : "";
+    if (cardChoice != "new") return `<div class="card-form"><p class="card-form-title">Thẻ Visa / Mastercard</p>${savedHTML}
+      <p class="card-form-hint">Thẻ đã lưu chỉ hiển thị 4 số cuối. Số thẻ đầy đủ không được lưu trên website.</p></div>`;
     return `
       <div class="card-form">
+        ${savedHTML}
         <p class="card-form-title">Thông tin thẻ Visa / Mastercard</p>
 
         <div class="card-field">
@@ -1008,6 +1047,7 @@ function payNoteHTML(id) {
             inputmode="numeric"
             maxlength="16"
             placeholder="Nhập 16 chữ số trên thẻ"
+            value="${esc(cardDraft.number)}"
             autocomplete="off">
         </div>
 
@@ -1018,6 +1058,7 @@ function payNoteHTML(id) {
             type="text"
             maxlength="60"
             placeholder="VD: NGUYEN VAN A"
+            value="${esc(cardDraft.name)}"
             autocomplete="off">
         </div>
 
@@ -1030,6 +1071,7 @@ function payNoteHTML(id) {
               inputmode="numeric"
               maxlength="5"
               placeholder="MM/YY"
+              value="${esc(cardDraft.expiry)}"
               autocomplete="off">
           </div>
 
@@ -1045,8 +1087,9 @@ function payNoteHTML(id) {
           </div>
         </div>
 
+        ${AU.cur() ? `<label class="card-save"><input type="checkbox" id="cardSave"> Lưu thẻ cho lần mua sau (chỉ lưu 4 số cuối)</label>` : ""}
         <p class="card-form-hint">
-          Vui lòng nhập đầy đủ thông tin được in trên thẻ.
+          Vui lòng nhập đầy đủ thông tin được in trên thẻ. CVV không bao giờ được lưu.
         </p>
       </div>
     `;
@@ -1055,12 +1098,24 @@ function payNoteHTML(id) {
   return m.note;
 }
 // Xử lý form thẻ Visa / Mastercard
+function rerenderCardNote() {
+  const pn = $("#pn"); if (!pn) return;
+  pn.innerHTML = payNoteHTML("card"); bindCardForm();
+}
 function bindCardForm() {
+  document.querySelectorAll('input[name="cardsel"]').forEach(r => r.onchange = () => { cardChoice = r.value; rerenderCardNote(); });
+  document.querySelectorAll("[data-cd]").forEach(b => b.onclick = e => {
+    e.preventDefault(); const u = AU.cur(); if (!u) return;
+    SC.del(u.id, b.dataset.cd); if (cardChoice == b.dataset.cd) cardChoice = "new"; cardDraft.__touched = true;
+    rerenderCardNote(); toast("Đã xóa thẻ đã lưu");
+  });
   const number = $("#cardNumber");
   const expiry = $("#cardExpiry");
   const cvv = $("#cardCVV");
+  const nameEl = $("#cardName");
 
   if (!number || !expiry || !cvv) return;
+  const keep = () => { cardDraft.number = number.value; cardDraft.name = nameEl.value; cardDraft.expiry = expiry.value; cardDraft.__touched = true; };
 
   // Chỉ cho nhập số thẻ
   number.addEventListener("input", () => {
@@ -1082,10 +1137,14 @@ function bindCardForm() {
   cvv.addEventListener("input", () => {
     cvv.value = cvv.value.replace(/\D/g, "").slice(0, 3);
   });
+
+  // Ghi nháp sau khi các ô đã được định dạng
+  [number, nameEl, expiry].forEach(el => el.addEventListener("input", keep));
 }
 
 // Kiểm tra định dạng thông tin thẻ
 function validateCardForm() {
+  if (cardChoice != "new" && !$("#cardNumber")) return true;
   const number = $("#cardNumber")?.value.trim() || "";
   const name = $("#cardName")?.value.trim() || "";
   const expiry = $("#cardExpiry")?.value.trim() || "";
@@ -1365,11 +1424,26 @@ if (payMethod == "card" && !validateCardForm()) {
           items: ids.map(k => { const p = P.find(x => x.id == k); return { n: p.n, q: cart[k], p: p.p }; })
         });
 
+        let cardTxt = "";
+        if (payMethod == "card") {
+          const sv = SC.list(u.id).find(c => c.id == cardChoice);
+          if (sv) cardTxt = ` (${sv.brand} •••• ${sv.last4})`;
+          else {
+            const num = ($("#cardNumber") || {}).value || cardDraft.number;
+            if (num) {
+              cardTxt = ` (${cardBrand(num)} •••• ${num.slice(-4)})`;
+              if ($("#cardSave") && $("#cardSave").checked) {
+                const c = { id: "c" + Date.now(), brand: cardBrand(num), last4: num.slice(-4), name: cardDraft.name || ($("#cardName") || {}).value || "", exp: cardDraft.expiry || ($("#cardExpiry") || {}).value || "", token: "tok_mock_" + Date.now() };
+                SC.add(u.id, c); cardChoice = c.id;
+              }
+            }
+          }
+        }
         cart = {};
         save();
         badge();
         setPromo(""); draft = {};
-        renderCart(`Mã đơn: ${od.id}. Cửa hàng giao: ${shopSel.name}. Thanh toán: ${payOf(od.pay).name}. Nhân viên sẽ liên hệ xác nhận trong vòng 15 phút.`, od.id);
+        renderCart(`Mã đơn: ${od.id}. Cửa hàng giao: ${shopSel.name}. Thanh toán: ${payOf(od.pay).name}${cardTxt}. Nhân viên sẽ liên hệ xác nhận trong vòng 15 phút.`, od.id);
       };
 
       // Địa chỉ khác với địa chỉ mặc định trong tài khoản -> hỏi có muốn lưu không
