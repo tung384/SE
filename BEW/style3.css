@@ -1790,6 +1790,14 @@ html[data-theme="light"] .cart-item img {
   .listing-page { padding: 16px 16px 0; }
 }
 
+/* Nút "Xem tất cả" sát phải, ngang hàng tiêu đề */
+.see-all { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 8px 4px; font-size: 17px; font-weight: 700; color: var(--brand-primary); white-space: nowrap; cursor: pointer; }
+.see-all svg { transition: transform .15s ease; }
+.see-all:hover svg { transform: translateX(4px); }
+.see-all:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; border-radius: var(--radius-md); }
+#cats:empty { display: none; }
+@media (max-width: 600px) { .see-all { font-size: 15px; } .catalog-header { flex-wrap: nowrap; align-items: flex-end; gap: 8px; } .catalog-header .section-title { font-size: 22px; } }
+
 /* Ô chọn cửa hàng giao hàng (bên phải tiêu đề danh mục) */
 .catalog-header { flex-wrap: wrap; gap: 16px; }
 .store-field { display: flex; flex-direction: column; gap: 6px; width: min(320px, 100%); font-size: 13.5px; font-weight: 600; }

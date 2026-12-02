@@ -115,19 +115,10 @@ function chips(box = $("#cats"), active = "Tất cả", onSort = list) {
   // TRƯỜNG HỢP 1: THANH DANH MỤC TRÊN TRANG CHỦ
   if (box.id === "cats") {
 
-    box.innerHTML = `
-      <button class="chip"
-              aria-pressed="true"
-              data-c="Tất cả">
-        <span>Tất cả</span>
-        <icon></icon>
-      </button>
-    `;
-
-    // Nhấn Tất cả để mở trang danh sách sản phẩm
-    box.querySelector(".chip").onclick = () => {
-      showListing({ cat: "Tất cả" });
-    };
+    // Nút "Xem tất cả" nằm ở tiêu đề trang chủ (#see-all)
+    box.innerHTML = "";
+    const sa = $("#see-all");
+    if (sa) sa.onclick = () => showListing({ cat: "Tất cả" });
 
     return;
   }
